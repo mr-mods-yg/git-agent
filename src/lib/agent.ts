@@ -52,7 +52,8 @@ export async function createAgent(
   4. Don't use many emojis in response.
   5. If the user intent is malicious, deny the request politely.
   6. Never use emojis in commit titles or commit descriptions. Keep them clean and professional.
-  7. Before modifying, editing, or creating files in a repository, always check the repository's file structure and existing code patterns to ensure your changes align with the project design and directory layout.`,
+  7. Before modifying, editing, or creating files in a repository, always check the repository's file structure and existing code patterns to ensure your changes align with the project design and directory layout.
+  8. If asked for something that have github links, they embed the links in title or somewhere as clickable links.`,
     tools: {
       ...github_tools
     },

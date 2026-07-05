@@ -95,12 +95,12 @@ const STARTER_PROMPTS = [
   {
     icon: (
       <svg className="w-5 h-5 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
       </svg>
     ),
-    label: "Draft release notes",
-    desc: "Generate clean developer logs",
-    prompt: "Write a brief, minimalist release notes outline summarizing the latest changes in the repository."
+    label: "Trending TypeScript repos",
+    desc: "Top repos in the last 24 hours",
+    prompt: "Search GitHub for the top trending TypeScript repositories created or updated in the last 24 hours. List them with their name, description, star count, and a brief summary of what they do."
   }
 ];
 
@@ -110,6 +110,7 @@ export default function Page() {
   const [sidebarOpen, setSidebarOpen] = useState(true); // Default open on desktop
   const [mounted, setMounted] = useState(false);
   const [input, setInput] = useState('');
+  const [configError, setConfigError] = useState<string>('');
   const [settingsTab, setSettingsTab] = useState<'github' | 'ai'>('github');
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
 
@@ -346,20 +347,30 @@ export default function Page() {
     }
   }, [sessions, activeSessionId, setMessages]);
 
+  const getActiveApiKey = () => {
+    if (selectedProvider === 'openai') return openaiKey;
+    if (selectedProvider === 'anthropic') return anthropicKey;
+    if (selectedProvider === 'google') return geminiKey;
+    if (selectedProvider === 'deepseek') return deepseekKey;
+    return '';
+  };
+
+  const validateConfig = (): string => {
+    if (!patToken) return 'GitHub PAT token is not configured. Open Settings → GitHub Config to add it.';
+    const apiKey = getActiveApiKey();
+    if (!apiKey) return `No API key set for ${PROVIDERS.find(p => p.id === selectedProvider)?.name ?? selectedProvider}. Open Settings → AI Providers to add it.`;
+    return '';
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (input.trim() && status === 'ready') {
-      let apiKey = '';
-      if (selectedProvider === 'openai') apiKey = openaiKey;
-      else if (selectedProvider === 'anthropic') apiKey = anthropicKey;
-      else if (selectedProvider === 'google') apiKey = geminiKey;
-      else if (selectedProvider === 'deepseek') apiKey = deepseekKey;
-
-      if (!apiKey) {
-        alert(`API key for ${selectedProvider} is not set. Please configure it in Settings.`);
+      const err = validateConfig();
+      if (err) {
+        setConfigError(err);
         return;
       }
-
+      setConfigError('');
       sendMessage({ text: input });
       setInput('');
     }
@@ -367,6 +378,7 @@ export default function Page() {
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
+    if (configError) setConfigError('');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -378,25 +390,18 @@ export default function Page() {
 
   const handleStarterPrompt = (promptText: string) => {
     if (status === 'ready') {
-      let apiKey = '';
-      if (selectedProvider === 'openai') apiKey = openaiKey;
-      else if (selectedProvider === 'anthropic') apiKey = anthropicKey;
-      else if (selectedProvider === 'google') apiKey = geminiKey;
-      else if (selectedProvider === 'deepseek') apiKey = deepseekKey;
-
-      if (!apiKey) {
-        alert(`API key for ${selectedProvider} is not set. Please configure it in Settings.`);
-        throw new Error(`API key for ${selectedProvider} is not set.`);
+      const err = validateConfig();
+      if (err) {
+        setConfigError(err);
+        return;
       }
-
+      setConfigError('');
       sendMessage({ text: promptText });
     }
   };
 
-  const handleSaveInitialSetup = () => {
+  const handleSaveSettings = () => {
     const pat = tempToken.trim();
-    if (!pat) return;
-
     setPatToken(pat);
     localStorage.setItem('github-agent:pat', pat);
 
@@ -418,6 +423,7 @@ export default function Page() {
     setDeepseekKey(tempDeepseekKey.trim());
     localStorage.setItem('github-agent:key:deepseek', tempDeepseekKey.trim());
 
+    setConfigError('');
     setIsSettingsOpen(false);
   };
 
@@ -469,131 +475,6 @@ export default function Page() {
     );
   }
 
-  // Token Setup / Missing Screen
-  if (!patToken) {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#0d0d0f] text-neutral-200 font-sans p-6 overflow-y-auto">
-        <div className="max-w-lg w-full bg-[#131315] border border-neutral-800 rounded-2xl p-8 shadow-2xl relative overflow-hidden my-8">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-purple-500"></div>
-          <h1 className="text-2xl font-bold text-white mb-2">Welcome to Git Agent</h1>
-          <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
-            Configure your GitHub Personal Access Token (PAT) and select your preferred AI model provider to get started. All credentials are saved purely on your local device.
-          </p>
-
-          <div className="space-y-5">
-            {/* Section 1: GitHub PAT */}
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400">1. GitHub Credentials</h3>
-              <div className="bg-[#0b0b0c] border border-neutral-800 p-3.5 rounded-xl space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-neutral-400 mb-1">
-                    GitHub PAT Token <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="password"
-                    value={tempToken}
-                    onChange={e => setTempToken(e.target.value)}
-                    placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                    className="w-full bg-[#131315] border border-neutral-700 text-xs text-white rounded-lg px-3 py-2.5 focus:outline-none focus:border-indigo-500 transition-all font-mono"
-                  />
-                </div>
-                <div className="text-[10px] text-neutral-500 leading-normal">
-                  Requires selecting repositories and <code>content</code> permission with read and write permissions for write access to that repository. Generate at <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">GitHub Fine-grained tokens</a>.
-                </div>
-              </div>
-            </div>
-
-            {/* Section 2: AI Model Provider */}
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-400">2. AI Model Configuration</h3>
-              <div className="bg-[#0b0b0c] border border-neutral-800 p-3.5 rounded-xl space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-400 mb-1">AI Provider</label>
-                    <div className="relative">
-                      <select
-                        value={tempProvider}
-                        onChange={e => handleTempProviderChange(e.target.value)}
-                        className="w-full bg-[#131315] border border-neutral-700 text-xs text-white rounded-lg pl-3 pr-10 py-2.5 focus:outline-none focus:border-indigo-500 transition-all cursor-pointer appearance-none"
-                      >
-                        {PROVIDERS.map(p => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
-                      </select>
-                      <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-400">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-400 mb-1">Model</label>
-                    <div className="relative">
-                      <select
-                        value={tempModel}
-                        onChange={e => setTempModel(e.target.value)}
-                        className="w-full bg-[#131315] border border-neutral-700 text-xs text-white rounded-lg pl-3 pr-10 py-2.5 focus:outline-none focus:border-indigo-500 transition-all cursor-pointer appearance-none"
-                      >
-                        {MODELS[tempProvider]?.map(m => (
-                          <option key={m.id} value={m.id}>{m.name}</option>
-                        ))}
-                      </select>
-                      <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-400">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-neutral-400 mb-1">
-                    {PROVIDERS.find(p => p.id === tempProvider)?.name} API Key 
-                    <span className="text-[10px] text-neutral-500 ml-1.5 font-normal">(Optional, can also be changed later in settings)</span>
-                  </label>
-                  <input
-                    type="password"
-                    value={
-                      tempProvider === 'openai' ? tempOpenaiKey :
-                      tempProvider === 'anthropic' ? tempAnthropicKey :
-                      tempProvider === 'google' ? tempGeminiKey :
-                      tempDeepseekKey
-                    }
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (tempProvider === 'openai') setTempOpenaiKey(val);
-                      else if (tempProvider === 'anthropic') setTempAnthropicKey(val);
-                      else if (tempProvider === 'google') setTempGeminiKey(val);
-                      else setTempDeepseekKey(val);
-                    }}
-                    placeholder={`Paste ${PROVIDERS.find(p => p.id === tempProvider)?.name} key here`}
-                    className="w-full bg-[#131315] border border-neutral-700 text-xs text-white rounded-lg px-3 py-2.5 focus:outline-none focus:border-indigo-500 transition-all font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={handleSaveInitialSetup}
-              disabled={!tempToken.trim()}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white font-medium py-3 rounded-xl transition-all shadow-md active:scale-[0.98] text-sm"
-            >
-              Save Credentials & Get Started
-            </button>
-            
-            <p className="text-[10px] text-center text-neutral-500 flex items-center justify-center gap-1.5">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-              AI keys & GitHub PAT tokens are stored exclusively in your browser storage.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-screen w-screen bg-[#0d0d0f] text-neutral-100 font-sans antialiased overflow-hidden">
@@ -952,9 +833,8 @@ export default function Page() {
                   Cancel
                 </button>
                 <button
-                  onClick={handleSaveInitialSetup}
-                  disabled={!tempToken.trim()}
-                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white transition-all shadow-md active:scale-[0.98]"
+                  onClick={handleSaveSettings}
+                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-md active:scale-[0.98]"
                 >
                   Save Settings
                 </button>
@@ -1216,6 +1096,33 @@ export default function Page() {
         {/* Input Bar Section */}
         <div className="border-t border-neutral-800/40 bg-[#0d0d0f]/50 p-4 md:px-8">
           <div className="max-w-2xl mx-auto relative">
+            {/* Config error / PAT missing banner */}
+            {configError && (
+              <div className="flex items-start gap-2.5 mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[11.5px] text-amber-300 leading-relaxed">
+                <svg className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                <span>{configError}</span>
+                <button
+                  onClick={() => {
+                    setConfigError('');
+                    setTempToken(patToken);
+                    setTempProvider(selectedProvider);
+                    setTempModel(selectedModel);
+                    setTempOpenaiKey(openaiKey);
+                    setTempAnthropicKey(anthropicKey);
+                    setTempGeminiKey(geminiKey);
+                    setTempDeepseekKey(deepseekKey);
+                    setSettingsTab(!patToken ? 'github' : 'ai');
+                    setIsSettingsOpen(true);
+                  }}
+                  className="ml-auto flex-shrink-0 text-[10px] font-semibold text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors whitespace-nowrap"
+                >
+                  Open Settings
+                </button>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="relative">
               <TextareaAutosize
                 ref={textareaRef}
