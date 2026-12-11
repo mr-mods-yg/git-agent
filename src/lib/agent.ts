@@ -3,6 +3,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createDeepSeek } from '@ai-sdk/deepseek';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { getGithubTools } from './tools';
 
 export async function createAgent(
@@ -32,6 +33,17 @@ export async function createAgent(
     case 'deepseek':
       const deepseek = createDeepSeek({ apiKey: keyToUse });
       modelInstance = deepseek(modelName);
+      break;
+    case 'openrouter':
+      // OpenRouter exposes an OpenAI-compatible API; model ids are vendor-prefixed
+      // slugs (e.g. "openai/gpt-5-mini", "anthropic/claude-sonnet-4.5").
+      const openrouter = createOpenAICompatible({
+        name: 'openrouter',
+        baseURL: 'https://openrouter.ai/api/v1',
+        apiKey: keyToUse,
+        headers: { 'X-Title': 'GitHub Agent' },
+      });
+      modelInstance = openrouter(modelName);
       break;
     default:
       throw new Error(`Unsupported AI provider: ${provider}`);

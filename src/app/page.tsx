@@ -21,6 +21,7 @@ const PROVIDERS = [
   { id: 'openai', name: 'OpenAI', defaultModel: 'gpt-5-mini' },
   { id: 'anthropic', name: 'Anthropic', defaultModel: 'claude-sonnet-4-6' },
   { id: 'google', name: 'Google Gemini', defaultModel: 'gemini-3-flash' },
+  { id: 'openrouter', name: 'OpenRouter', defaultModel: 'openai/gpt-5-mini' },
 ];
 
 const MODELS: Record<string, { id: string; name: string }[]> = {
@@ -50,6 +51,20 @@ const MODELS: Record<string, { id: string; name: string }[]> = {
     { id: 'gemini-3-flash', name: 'Gemini 3 Flash' },
     { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview' },
     { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' },
+  ],
+  // OpenRouter model ids are vendor-prefixed slugs routed through one API key.
+  openrouter: [
+    { id: 'openai/gpt-5-mini', name: 'OpenAI GPT-5 mini' },
+    { id: 'openai/gpt-5', name: 'OpenAI GPT-5' },
+    { id: 'openai/gpt-5-nano', name: 'OpenAI GPT-5 nano' },
+    { id: 'anthropic/claude-sonnet-4.5', name: 'Anthropic Claude Sonnet 4.5' },
+    { id: 'anthropic/claude-opus-4.1', name: 'Anthropic Claude Opus 4.1' },
+    { id: 'google/gemini-2.5-flash', name: 'Google Gemini 2.5 Flash' },
+    { id: 'google/gemini-2.5-pro', name: 'Google Gemini 2.5 Pro' },
+    { id: 'x-ai/grok-4', name: 'xAI Grok 4' },
+    { id: 'deepseek/deepseek-chat-v3-0324', name: 'DeepSeek V3 (0324)' },
+    { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1' },
+    { id: 'meta-llama/llama-4-maverick', name: 'Meta Llama 4 Maverick' },
   ]
 };
 
@@ -130,6 +145,7 @@ export default function Page() {
   const [anthropicKey, setAnthropicKey] = useState<string>('');
   const [geminiKey, setGeminiKey] = useState<string>('');
   const [deepseekKey, setDeepseekKey] = useState<string>('');
+  const [openrouterKey, setOpenrouterKey] = useState<string>('');
 
   // Settings Temporary State (for Modal and Welcome Screen editing)
   const [tempProvider, setTempProvider] = useState<string>('deepseek');
@@ -138,6 +154,7 @@ export default function Page() {
   const [tempAnthropicKey, setTempAnthropicKey] = useState<string>('');
   const [tempGeminiKey, setTempGeminiKey] = useState<string>('');
   const [tempDeepseekKey, setTempDeepseekKey] = useState<string>('');
+  const [tempOpenrouterKey, setTempOpenrouterKey] = useState<string>('');
 
   const handleTempProviderChange = (providerId: string) => {
     setTempProvider(providerId);
@@ -152,7 +169,8 @@ export default function Page() {
     openaiKey,
     anthropicKey,
     geminiKey,
-    deepseekKey
+    deepseekKey,
+    openrouterKey
   });
 
   useEffect(() => {
@@ -163,9 +181,10 @@ export default function Page() {
       openaiKey,
       anthropicKey,
       geminiKey,
-      deepseekKey
+      deepseekKey,
+      openrouterKey
     };
-  }, [patToken, selectedProvider, selectedModel, openaiKey, anthropicKey, geminiKey, deepseekKey]);
+  }, [patToken, selectedProvider, selectedModel, openaiKey, anthropicKey, geminiKey, deepseekKey, openrouterKey]);
 
   const transport = useMemo(() => new DefaultChatTransport({
     api: '/api/chat',
@@ -176,6 +195,7 @@ export default function Page() {
       else if (cfg.selectedProvider === 'anthropic') apiKey = cfg.anthropicKey;
       else if (cfg.selectedProvider === 'google') apiKey = cfg.geminiKey;
       else if (cfg.selectedProvider === 'deepseek') apiKey = cfg.deepseekKey;
+      else if (cfg.selectedProvider === 'openrouter') apiKey = cfg.openrouterKey;
 
       return {
         'x-github-token': cfg.patToken,
@@ -235,6 +255,10 @@ export default function Page() {
     const storedDeepseekKey = localStorage.getItem('github-agent:key:deepseek') || '';
     setDeepseekKey(storedDeepseekKey);
     setTempDeepseekKey(storedDeepseekKey);
+
+    const storedOpenrouterKey = localStorage.getItem('github-agent:key:openrouter') || '';
+    setOpenrouterKey(storedOpenrouterKey);
+    setTempOpenrouterKey(storedOpenrouterKey);
     
     const stored = localStorage.getItem('github-agent:sessions');
     if (stored) {
@@ -307,20 +331,28 @@ export default function Page() {
 
 
 
+  // On mobile the sidebar is a drawer; close it once the user picks a chat
+  // (or starts a new one) so it doesn't keep covering the conversation.
+  const closeSidebarOnMobile = useCallback(() => {
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  }, []);
+
   const handleNewChat = useCallback(() => {
     const newId = Date.now().toString();
     setActiveSessionId(newId);
     setMessages([]);
     lastSavedStrRef.current = '[]';
     setInput('');
-  }, [setMessages]);
+    closeSidebarOnMobile();
+  }, [setMessages, closeSidebarOnMobile]);
 
   const handleSelectSession = useCallback((session: ChatSession) => {
     setActiveSessionId(session.id);
     setMessages(session.messages);
     lastSavedStrRef.current = JSON.stringify(session.messages);
     setInput('');
-  }, [setMessages]);
+    closeSidebarOnMobile();
+  }, [setMessages, closeSidebarOnMobile]);
 
   const handleDeleteSession = useCallback((id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -352,6 +384,7 @@ export default function Page() {
     if (selectedProvider === 'anthropic') return anthropicKey;
     if (selectedProvider === 'google') return geminiKey;
     if (selectedProvider === 'deepseek') return deepseekKey;
+    if (selectedProvider === 'openrouter') return openrouterKey;
     return '';
   };
 
@@ -423,9 +456,35 @@ export default function Page() {
     setDeepseekKey(tempDeepseekKey.trim());
     localStorage.setItem('github-agent:key:deepseek', tempDeepseekKey.trim());
 
+    setOpenrouterKey(tempOpenrouterKey.trim());
+    localStorage.setItem('github-agent:key:openrouter', tempOpenrouterKey.trim());
+
     setConfigError('');
     setIsSettingsOpen(false);
   };
+
+  // Discard in-progress edits and close the settings modal. Used by the
+  // Cancel button, the mobile close (X) button, backdrop clicks, and Escape.
+  const handleCloseSettings = useCallback(() => {
+    setIsSettingsOpen(false);
+    setTempToken(patToken);
+    setTempProvider(selectedProvider);
+    setTempModel(selectedModel);
+    setTempOpenaiKey(openaiKey);
+    setTempAnthropicKey(anthropicKey);
+    setTempGeminiKey(geminiKey);
+    setTempDeepseekKey(deepseekKey);
+    setTempOpenrouterKey(openrouterKey);
+  }, [patToken, selectedProvider, selectedModel, openaiKey, anthropicKey, geminiKey, deepseekKey, openrouterKey]);
+
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleCloseSettings();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSettingsOpen, handleCloseSettings]);
 
   const sessionsList = useMemo(() => {
     if (sessions.length === 0) {
@@ -441,18 +500,19 @@ export default function Page() {
         <div
           key={s.id}
           onClick={() => handleSelectSession(s)}
-          className={`group flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-155 border ${
+          className={`group flex items-center justify-between gap-1 px-3 py-2.5 min-h-11 rounded-xl cursor-pointer transition-all duration-155 border ${
             isActive
               ? 'bg-neutral-800/50 text-white border-neutral-700/30'
               : 'border-transparent text-neutral-400 hover:bg-neutral-800/20 hover:text-neutral-200'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-1 items-center gap-2.5 min-w-0">
             <span className="text-xs truncate font-medium tracking-wide leading-none">{s.title}</span>
           </div>
           <button
             onClick={(e) => handleDeleteSession(s.id, e)}
-            className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-neutral-800 text-neutral-500 hover:text-rose-400 transition-all"
+            aria-label="Delete chat"
+            className="p-2 -mr-1.5 rounded-lg flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-neutral-800 text-neutral-500 hover:text-rose-400 transition-all"
             title="Delete Chat"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -466,7 +526,7 @@ export default function Page() {
 
   if (!mounted) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#0b0b0c] text-neutral-400">
+      <div className="flex h-dvh w-full items-center justify-center bg-[#0b0b0c] text-neutral-400">
         <svg className="animate-spin h-6 w-6 text-indigo-500" viewBox="0 0 24 24" fill="none">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
@@ -477,10 +537,13 @@ export default function Page() {
 
 
   return (
-    <div className="flex h-screen w-screen bg-[#0d0d0f] text-neutral-100 font-sans antialiased overflow-hidden">
+    <div className="flex h-dvh w-full bg-[#0d0d0f] text-neutral-100 font-sans antialiased overflow-hidden">
       {/* Settings Modal */}
       {isSettingsOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 sm:p-4 transition-all duration-300">
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 sm:p-4 transition-all duration-300"
+          onClick={(e) => { if (e.target === e.currentTarget) handleCloseSettings(); }}
+        >
           {/* Modal card — full-screen bottom sheet on mobile, centered card on sm+ */}
           <div className="bg-[#121214] border border-neutral-800/80 w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
                style={{ maxHeight: '92dvh' }}>
@@ -489,17 +552,9 @@ export default function Page() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800/60 sm:hidden flex-shrink-0">
               <span className="text-sm font-bold text-white">Settings</span>
               <button
-                onClick={() => {
-                  setIsSettingsOpen(false);
-                  setTempToken(patToken);
-                  setTempProvider(selectedProvider);
-                  setTempModel(selectedModel);
-                  setTempOpenaiKey(openaiKey);
-                  setTempAnthropicKey(anthropicKey);
-                  setTempGeminiKey(geminiKey);
-                  setTempDeepseekKey(deepseekKey);
-                }}
-                className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
+                onClick={handleCloseSettings}
+                aria-label="Close settings"
+                className="p-2.5 -mr-2 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -522,7 +577,7 @@ export default function Page() {
                 <div className="flex sm:flex-col gap-1 overflow-x-auto scrollbar-none px-4 py-2 sm:p-0">
                   <button
                     onClick={() => setSettingsTab('github')}
-                    className={`flex items-center gap-2 px-3 py-2 sm:py-2.5 rounded-xl text-xs font-semibold transition-all shrink-0 sm:w-full text-left whitespace-nowrap ${
+                    className={`flex items-center gap-2 px-3 py-2 min-h-11 sm:min-h-0 sm:py-2.5 rounded-xl text-xs font-semibold transition-all shrink-0 sm:w-full text-left whitespace-nowrap ${
                       settingsTab === 'github'
                         ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/25'
                         : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/40 border border-transparent'
@@ -536,7 +591,7 @@ export default function Page() {
 
                   <button
                     onClick={() => setSettingsTab('ai')}
-                    className={`flex items-center gap-2 px-3 py-2 sm:py-2.5 rounded-xl text-xs font-semibold transition-all shrink-0 sm:w-full text-left whitespace-nowrap ${
+                    className={`flex items-center gap-2 px-3 py-2 min-h-11 sm:min-h-0 sm:py-2.5 rounded-xl text-xs font-semibold transition-all shrink-0 sm:w-full text-left whitespace-nowrap ${
                       settingsTab === 'ai'
                         ? 'bg-indigo-600/10 text-indigo-400 border border-indigo-500/25'
                         : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/40 border border-transparent'
@@ -572,12 +627,16 @@ export default function Page() {
                             value={tempToken}
                             onChange={e => setTempToken(e.target.value)}
                             placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                            className="w-full bg-[#131315] border border-neutral-700/80 hover:border-neutral-600 focus:border-indigo-500 text-xs text-white rounded-lg pl-3 pr-10 py-2.5 focus:outline-none transition-all font-mono shadow-inner"
+                            autoCapitalize="off"
+                            autoCorrect="off"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="w-full bg-[#131315] border border-neutral-700/80 hover:border-neutral-600 focus:border-indigo-500 text-base sm:text-xs text-white rounded-lg pl-3 pr-11 py-2.5 focus:outline-none transition-all font-mono shadow-inner"
                           />
                           <button
                             type="button"
                             onClick={() => toggleKeyVisibility('pat')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-neutral-500 hover:text-neutral-300 transition-colors"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 p-2.5 text-neutral-500 hover:text-neutral-300 transition-colors"
                           >
                             {showKeys['pat'] ? (
                               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -640,7 +699,7 @@ export default function Page() {
                             <select
                               value={tempProvider}
                               onChange={e => handleTempProviderChange(e.target.value)}
-                              className="w-full bg-[#131315] border border-neutral-700/80 text-xs text-white rounded-lg pl-3 pr-9 py-2.5 focus:outline-none focus:border-indigo-500 cursor-pointer hover:border-neutral-600 transition-all font-medium appearance-none"
+                              className="w-full bg-[#131315] border border-neutral-700/80 text-base sm:text-xs text-white rounded-lg pl-3 pr-9 py-2.5 focus:outline-none focus:border-indigo-500 cursor-pointer hover:border-neutral-600 transition-all font-medium appearance-none"
                             >
                               {PROVIDERS.map(p => (
                                 <option key={p.id} value={p.id}>{p.name}</option>
@@ -659,7 +718,7 @@ export default function Page() {
                             <select
                               value={tempModel}
                               onChange={e => setTempModel(e.target.value)}
-                              className="w-full bg-[#131315] border border-neutral-700/80 text-xs text-white rounded-lg pl-3 pr-9 py-2.5 focus:outline-none focus:border-indigo-500 cursor-pointer hover:border-neutral-600 transition-all font-medium font-mono appearance-none"
+                              className="w-full bg-[#131315] border border-neutral-700/80 text-base sm:text-xs text-white rounded-lg pl-3 pr-9 py-2.5 focus:outline-none focus:border-indigo-500 cursor-pointer hover:border-neutral-600 transition-all font-medium font-mono appearance-none"
                             >
                               {MODELS[tempProvider]?.map(m => (
                                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -688,6 +747,7 @@ export default function Page() {
                           { id: 'anthropic', label: 'Anthropic API Key',     placeholder: 'sk-ant-xxxxxxxxxxxxxxxxxxxx', value: tempAnthropicKey,  setter: setTempAnthropicKey },
                           { id: 'google',    label: 'Google Gemini API Key', placeholder: 'AIzaSy-xxxxxxxxxxxxxxxxxxxx', value: tempGeminiKey,     setter: setTempGeminiKey },
                           { id: 'deepseek',  label: 'DeepSeek API Key',      placeholder: 'ds-xxxxxxxxxxxxxxxxxxxx',    value: tempDeepseekKey,   setter: setTempDeepseekKey },
+                          { id: 'openrouter', label: 'OpenRouter API Key',    placeholder: 'sk-or-v1-xxxxxxxxxxxxxxxxxxxx', value: tempOpenrouterKey, setter: setTempOpenrouterKey },
                         ].map(({ id, label, placeholder, value, setter }) => (
                           <div key={id} className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
@@ -708,12 +768,16 @@ export default function Page() {
                                 value={value}
                                 onChange={e => setter(e.target.value)}
                                 placeholder={placeholder}
-                                className="w-full bg-[#131315] border border-neutral-700/80 focus:border-indigo-500 text-xs text-white rounded-lg pl-3 pr-10 py-2.5 focus:outline-none transition-all font-mono"
+                                autoCapitalize="off"
+                                autoCorrect="off"
+                                autoComplete="off"
+                                spellCheck={false}
+                                className="w-full bg-[#131315] border border-neutral-700/80 focus:border-indigo-500 text-base sm:text-xs text-white rounded-lg pl-3 pr-11 py-2.5 focus:outline-none transition-all font-mono"
                               />
                               <button
                                 type="button"
                                 onClick={() => toggleKeyVisibility(id)}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-neutral-500 hover:text-neutral-300 transition-colors"
+                                className="absolute right-1 top-1/2 -translate-y-1/2 p-2.5 text-neutral-500 hover:text-neutral-300 transition-colors"
                               >
                                 {showKeys[id] ? (
                                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -736,25 +800,16 @@ export default function Page() {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="p-3.5 sm:p-4 border-t border-neutral-800/60 bg-[#0c0c0e]/80 flex justify-end gap-2.5 flex-shrink-0">
+                <div className="px-3.5 pt-3.5 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-neutral-800/60 bg-[#0c0c0e]/80 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 flex-shrink-0">
                   <button
-                    onClick={() => {
-                      setIsSettingsOpen(false);
-                      setTempToken(patToken);
-                      setTempProvider(selectedProvider);
-                      setTempModel(selectedModel);
-                      setTempOpenaiKey(openaiKey);
-                      setTempAnthropicKey(anthropicKey);
-                      setTempGeminiKey(geminiKey);
-                      setTempDeepseekKey(deepseekKey);
-                    }}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-all active:scale-[0.98]"
+                    onClick={handleCloseSettings}
+                    className="px-4 py-2 min-h-11 sm:min-h-0 flex-1 sm:flex-none rounded-xl text-xs font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-all active:scale-[0.98]"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleSaveSettings}
-                    className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-md active:scale-[0.98]"
+                    className="px-5 py-2 min-h-11 sm:min-h-0 flex-1 sm:flex-none rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-md active:scale-[0.98]"
                   >
                     Save Settings
                   </button>
@@ -782,9 +837,9 @@ export default function Page() {
           !mounted
             ? 'w-0 -translate-x-full md:w-64 md:translate-x-0'
             : sidebarOpen
-              ? 'w-64 translate-x-0'
+              ? 'w-[min(85vw,16rem)] translate-x-0'
               : 'w-0 -translate-x-full'
-        } absolute md:relative border-neutral-800/60 bg-[#131315] flex flex-col transition-all duration-300 ease-in-out overflow-hidden z-30 h-full shrink-0 ${
+        } absolute md:relative border-neutral-800/60 bg-[#131315] flex flex-col transition-all duration-300 ease-in-out overflow-hidden z-30 h-full shrink-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${
           !mounted
             ? 'md:border-r'
             : sidebarOpen
@@ -800,7 +855,8 @@ export default function Page() {
           <button
             onClick={handleNewChat}
             title="New Chat"
-            className="p-1.5 rounded-lg hover:bg-neutral-800/70 text-neutral-300 hover:text-white transition-all scale-100 hover:scale-105 active:scale-95 border border-neutral-800/40"
+            aria-label="New chat"
+            className="p-2.5 -mr-1 rounded-lg hover:bg-neutral-800/70 text-neutral-300 hover:text-white transition-all scale-100 hover:scale-105 active:scale-95 border border-neutral-800/40"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -824,9 +880,10 @@ export default function Page() {
               setTempAnthropicKey(anthropicKey);
               setTempGeminiKey(geminiKey);
               setTempDeepseekKey(deepseekKey);
+              setTempOpenrouterKey(openrouterKey);
               setIsSettingsOpen(true);
             }}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-neutral-800/60 transition-colors group"
+            className="w-full flex items-center justify-between px-3 py-2.5 min-h-11 rounded-lg hover:bg-neutral-800/60 transition-colors group"
           >
             <div className="flex items-center gap-2.5">
               <div className="w-6 h-6 rounded-md bg-neutral-800 border border-neutral-700 flex items-center justify-center text-neutral-400 group-hover:text-indigo-400 transition-colors">
@@ -849,11 +906,12 @@ export default function Page() {
       {/* Main Chat Container */}
       <div className="flex-1 flex flex-col overflow-hidden h-full bg-[#0a0a0c] relative z-10">
         {/* Navigation Bar */}
-        <header className="h-14 border-b border-neutral-800/40 flex items-center justify-between px-4 bg-[#0d0d0f]">
-          <div className="flex items-center gap-3">
+        <header className="min-h-14 border-b border-neutral-800/40 flex items-center justify-between gap-2 px-3 sm:px-4 pt-[env(safe-area-inset-top)] bg-[#0d0d0f]">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors md:hidden"
+              aria-label="Toggle sidebar"
+              className="p-2.5 -ml-1.5 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors md:hidden flex-shrink-0"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
@@ -862,40 +920,41 @@ export default function Page() {
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               title={sidebarOpen ? "Collapse Sidebar" : "Expand Sidebar"}
-              className="hidden md:block p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors"
+              aria-label="Toggle sidebar"
+              className="hidden md:block p-2.5 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors flex-shrink-0"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h12M4 18h16" />
               </svg>
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-wide text-neutral-200">Git Agent</span>
-              <span className="text-[10px] font-mono bg-indigo-500/10 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/20">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold tracking-wide text-neutral-200 whitespace-nowrap">Git Agent</span>
+              <span className="text-[10px] font-mono bg-indigo-500/10 text-indigo-400 px-1.5 py-0.5 rounded border border-indigo-500/20 truncate max-w-36 sm:max-w-64">
                 {selectedModel}
               </span>
             </div>
           </div>
-          
+
           <button
             onClick={handleNewChat}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800/40 hover:bg-neutral-800 text-xs font-medium text-neutral-300 hover:text-white border border-neutral-800/50 transition-all scale-100 active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-2.5 sm:py-1.5 min-h-11 sm:min-h-0 flex-shrink-0 rounded-lg bg-neutral-800/40 hover:bg-neutral-800 text-xs font-medium text-neutral-300 hover:text-white border border-neutral-800/50 transition-all scale-100 active:scale-95"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span className='hidden md:block'>New Chat</span>
+            <span className='hidden sm:block'>New Chat</span>
           </button>
         </header>
 
         {/* Message Feed Area */}
         <MessageScrollerProvider autoScroll>
           <MessageScroller className="flex-1">
-            <MessageScrollerViewport className="px-4 py-6 md:px-8">
+            <MessageScrollerViewport className="px-3 py-4 sm:px-4 sm:py-6 md:px-8">
               <MessageScrollerContent aria-busy={status !== 'ready'}>
                 {messages.length === 0 ? (
                   <MessageScrollerItem messageId="empty-state">
                     {/* Empty State / Welcome Screen */}
-                    <div className="max-w-2xl mx-auto h-full flex flex-col justify-center items-center py-12 px-4 space-y-8">
+                    <div className="max-w-2xl mx-auto h-full flex flex-col justify-center items-center py-8 sm:py-12 px-2 sm:px-4 space-y-6 sm:space-y-8">
                       <div className="relative group">
                         <div className="absolute -inset-1.5 rounded-3xl bg-gradient-to-r from-indigo-500 to-violet-500 opacity-20 blur-xl group-hover:opacity-30 transition duration-500"></div>
                         <div className="relative w-16 h-16 rounded-2xl bg-[#141417] border border-neutral-800/80 flex items-center justify-center text-white shadow-xl">
@@ -906,18 +965,19 @@ export default function Page() {
                       </div>
 
                       <div className="text-center space-y-2">
-                        <p className="text-sm font-semibold text-neutral-200 tracking-tight">Ask Git Agent</p>
-                        <p className="text-xs text-neutral-500 max-w-xs leading-relaxed">
+                        <p className="text-base sm:text-lg font-semibold text-neutral-200 tracking-tight">Ask Git Agent</p>
+                        <p className="text-xs sm:text-sm text-neutral-500 max-w-xs sm:max-w-sm leading-relaxed">
                           Explore repositories, analyze issues, review pull requests, and more.
                         </p>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
                         {STARTER_PROMPTS.map((starter, idx) => (
-                          <div
+                          <button
+                            type="button"
                             key={idx}
                             onClick={() => handleStarterPrompt(starter.prompt)}
-                            className="p-4 rounded-2xl bg-[#131315]/40 hover:bg-[#131315]/80 border border-neutral-800 hover:border-neutral-700/60 cursor-pointer transition-all duration-200 group flex items-start gap-3.5 shadow-sm hover:scale-[1.01]"
+                            className="p-3.5 sm:p-4 w-full text-left rounded-2xl bg-[#131315]/40 hover:bg-[#131315]/80 border border-neutral-800 hover:border-neutral-700/60 cursor-pointer transition-all duration-200 group flex items-start gap-3.5 shadow-sm hover:scale-[1.01] active:scale-[0.99]"
                           >
                             <div className="p-2 rounded-xl bg-neutral-900/60 border border-neutral-800 group-hover:bg-neutral-900 transition-colors flex-shrink-0">
                               {starter.icon}
@@ -930,14 +990,14 @@ export default function Page() {
                                 {starter.desc}
                               </div>
                             </div>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
                   </MessageScrollerItem>
                 ) : (
                   /* Conversation Messages */
-                  <div className="max-w-2xl mx-auto space-y-6 w-full">
+                  <div className="max-w-2xl lg:max-w-3xl mx-auto space-y-5 sm:space-y-6 w-full min-w-0">
                     {messages.map((message, messageIndex) => {
                       const isUser = message.role === 'user';
                       const isLastMessage = messageIndex === messages.length - 1;
@@ -950,7 +1010,7 @@ export default function Page() {
                           {isUser ? (
                             /* User Bubble */
                             <div className="flex justify-end">
-                              <div className="max-w-[85%] rounded-2xl bg-neutral-800/70 border border-neutral-700/30 px-4 py-3 text-[13.5px] text-neutral-200 shadow-sm leading-relaxed whitespace-pre-wrap">
+                              <div className="max-w-[92%] sm:max-w-[85%] rounded-2xl bg-neutral-800/70 border border-neutral-700/30 px-3.5 sm:px-4 py-3 text-sm sm:text-[13.5px] text-neutral-200 shadow-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
                                 {message.parts.map((part, index) =>
                                   part.type === 'text' ? <span key={index}>{part.text}</span> : null
                                 )}
@@ -958,13 +1018,13 @@ export default function Page() {
                             </div>
                           ) : (
                             /* Assistant Response */
-                            <div className="flex gap-4 items-start">
-                              <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-indigo-950/40 border border-indigo-800/30 flex items-center justify-center text-indigo-400">
+                            <div className="flex gap-3 sm:gap-4 items-start min-w-0">
+                              <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-indigo-950/40 border border-indigo-800/30 flex items-center justify-center text-indigo-400">
                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                   <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                                 </svg>
                               </div>
-                              <div className="flex-1 space-y-3 overflow-hidden text-[13.5px] text-neutral-200 leading-relaxed pt-0.5">
+                              <div className="flex-1 min-w-0 space-y-3 overflow-hidden text-sm sm:text-[13.5px] text-neutral-200 leading-relaxed pt-0.5">
                                 {message.parts.map((part, index) => {
                                   if (part.type === 'text') {
                                     return <Markdown key={index} text={part.text} />;
@@ -992,8 +1052,8 @@ export default function Page() {
                     {/* Loader when no assistant message yet */}
                     {status !== 'ready' && !lastMessageIsAssistant && (
                       <MessageScrollerItem messageId="loading-indicator">
-                        <div className="flex gap-4 items-start">
-                          <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-indigo-950/40 border border-indigo-800/30 flex items-center justify-center text-indigo-400">
+                        <div className="flex gap-3 sm:gap-4 items-start min-w-0">
+                          <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-indigo-950/40 border border-indigo-800/30 flex items-center justify-center text-indigo-400">
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                             </svg>
@@ -1018,15 +1078,15 @@ export default function Page() {
 
 
         {/* Input Bar Section */}
-        <div className="border-t border-neutral-800/40 bg-[#0d0d0f]/50 p-4 md:px-8">
-          <div className="max-w-2xl mx-auto relative">
+        <div className="border-t border-neutral-800/40 bg-[#0d0d0f]/50 px-3 pt-3 sm:px-4 sm:pt-4 md:px-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="max-w-2xl lg:max-w-3xl mx-auto relative">
             {/* Config error / PAT missing banner */}
             {configError && (
               <div className="flex items-start gap-2.5 mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[11.5px] text-amber-300 leading-relaxed">
                 <svg className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                 </svg>
-                <span>{configError}</span>
+                <span className="min-w-0 flex-1">{configError}</span>
                 <button
                   onClick={() => {
                     setConfigError('');
@@ -1037,6 +1097,7 @@ export default function Page() {
                     setTempAnthropicKey(anthropicKey);
                     setTempGeminiKey(geminiKey);
                     setTempDeepseekKey(deepseekKey);
+                    setTempOpenrouterKey(openrouterKey);
                     setSettingsTab(!patToken ? 'github' : 'ai');
                     setIsSettingsOpen(true);
                   }}
@@ -1057,13 +1118,15 @@ export default function Page() {
                 maxRows={8}
                 disabled={status !== 'ready'}
                 placeholder="Ask Git Agent..."
-                className="w-full rounded-2xl bg-[#131315] border border-neutral-800/70 focus:border-indigo-500/40 focus:ring-1 focus:ring-indigo-500/10 focus:outline-none pl-4 pr-12 py-3.5 text-[13.5px] text-neutral-100 placeholder-neutral-500 resize-none max-h-48 overflow-y-auto block shadow-lg leading-normal"
+                enterKeyHint="send"
+                className="w-full rounded-2xl bg-[#131315] border border-neutral-800/70 focus:border-indigo-500/40 focus:ring-1 focus:ring-indigo-500/10 focus:outline-none pl-4 pr-14 sm:pr-12 py-3.5 text-base sm:text-[13.5px] text-neutral-100 placeholder-neutral-500 resize-none max-h-40 sm:max-h-48 overflow-y-auto block shadow-lg leading-normal"
               />
-              
+
               <button
                 type="submit"
                 disabled={status !== 'ready' || !input.trim()}
-                className={`absolute right-2 bottom-2 w-8 h-8 flex items-center justify-center rounded-xl border transition-all duration-150 ${
+                aria-label="Send message"
+                className={`absolute right-2 bottom-2 w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl border transition-all duration-150 ${
                   input.trim() && status === 'ready'
                     ? 'bg-indigo-600 border-indigo-500 text-white hover:bg-indigo-500 shadow-md scale-100 active:scale-95'
                     : 'bg-neutral-800 border-neutral-800/60 text-neutral-600 cursor-not-allowed'
@@ -1094,12 +1157,12 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   };
 
   return (
-    <div className="my-4 rounded-xl overflow-hidden border border-neutral-800 bg-[#0d0d0f] shadow-sm">
-      <div className="flex items-center justify-between px-4 py-2 bg-[#161618] border-b border-neutral-800">
-        <span className="text-xs font-medium text-neutral-400 lowercase">{language || 'text'}</span>
+    <div className="my-3 sm:my-4 rounded-xl overflow-hidden border border-neutral-800 bg-[#0d0d0f] shadow-sm max-w-full">
+      <div className="flex items-center justify-between px-3 sm:px-4 py-1.5 sm:py-2 bg-[#161618] border-b border-neutral-800">
+        <span className="text-xs font-medium text-neutral-400 lowercase truncate">{language || 'text'}</span>
         <button
           onClick={copyToClipboard}
-          className="text-xs font-medium text-neutral-500 hover:text-neutral-300 transition-colors flex items-center gap-1.5"
+          className="text-xs font-medium text-neutral-500 hover:text-neutral-300 transition-colors flex items-center gap-1.5 p-1.5 -mr-1 flex-shrink-0"
         >
           {copied ? (
             <>
@@ -1118,9 +1181,9 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           )}
         </button>
       </div>
-      <div className="p-4 overflow-x-auto">
+      <div className="p-3 sm:p-4 overflow-x-auto">
         <pre className="!my-0 !bg-transparent !p-0">
-          <code className={`language-${language} text-[13px] font-mono leading-relaxed text-neutral-300`}>
+          <code className={`language-${language} text-xs sm:text-[13px] font-mono leading-relaxed text-neutral-300`}>
             {code}
           </code>
         </pre>
@@ -1132,7 +1195,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 // Markdown custom parsing component
 const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
-    <div className="markdown-body text-[13.5px]">
+    <div className="markdown-body text-sm sm:text-[13.5px] min-w-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -1146,7 +1209,7 @@ const Markdown = memo(function Markdown({ text }: { text: string }) {
               return <CodeBlock code={String(children).replace(/\n$/, '')} language={match?.[1] || 'text'} />;
             }
             return (
-              <code className="px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-200 text-[11.5px] font-mono font-medium border border-neutral-700/30" {...props}>
+              <code className="px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-200 text-[11.5px] font-mono font-medium border border-neutral-700/30 [overflow-wrap:anywhere]" {...props}>
                 {children}
               </code>
             );
@@ -1161,16 +1224,16 @@ const Markdown = memo(function Markdown({ text }: { text: string }) {
             return <tbody className="divide-y divide-neutral-800 bg-[#0d0d0f]">{children}</tbody>;
           },
           td({children}) {
-            return <td className="px-4 py-3 text-sm text-neutral-300 whitespace-nowrap">{children}</td>;
+            return <td className="px-3 sm:px-4 py-3 text-xs sm:text-sm text-neutral-300 whitespace-nowrap">{children}</td>;
           },
           th({children}) {
-            return <th className="px-4 py-3 text-left font-medium">{children}</th>;
+            return <th className="px-3 sm:px-4 py-3 text-left font-medium whitespace-nowrap">{children}</th>;
           },
           p({children}) {
             return <p className="mb-3 leading-relaxed text-neutral-300">{children}</p>;
           },
           ul({children}) {
-            return <ul className="list-disc pl-5 mb-3 space-y-1 text-neutral-300">{children}</ul>;
+            return <ul className="list-disc pl-4 sm:pl-5 mb-3 space-y-1 text-neutral-300">{children}</ul>;
           },
           ol({children}) {
             return <ol className="list-decimal pl-5 mb-3 space-y-1 text-neutral-300">{children}</ol>;
@@ -1179,19 +1242,19 @@ const Markdown = memo(function Markdown({ text }: { text: string }) {
             return <li>{children}</li>;
           },
           h1({children}) {
-            return <h1 className="text-xl font-bold mt-4 mb-2 text-white border-b border-neutral-800 pb-1">{children}</h1>;
+            return <h1 className="text-lg sm:text-xl font-bold mt-4 mb-2 text-white border-b border-neutral-800 pb-1">{children}</h1>;
           },
           h2({children}) {
-            return <h2 className="text-lg font-bold mt-3.5 mb-1.5 text-white">{children}</h2>;
+            return <h2 className="text-base sm:text-lg font-bold mt-3.5 mb-1.5 text-white">{children}</h2>;
           },
           h3({children}) {
-            return <h3 className="text-base font-semibold mt-3 mb-1 text-neutral-200">{children}</h3>;
+            return <h3 className="text-sm sm:text-base font-semibold mt-3 mb-1 text-neutral-200">{children}</h3>;
           },
           a({children, href}) {
-            return <a href={href} className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors" target="_blank" rel="noopener noreferrer">{children}</a>;
+            return <a href={href} className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors [overflow-wrap:anywhere]" target="_blank" rel="noopener noreferrer">{children}</a>;
           },
           blockquote({children}) {
-            return <blockquote className="border-l-2 border-indigo-500 pl-4 py-0.5 my-3 text-neutral-400 italic bg-indigo-950/10 rounded-r-md">{children}</blockquote>;
+            return <blockquote className="border-l-2 border-indigo-500 pl-3 sm:pl-4 py-0.5 my-3 text-neutral-400 italic bg-indigo-950/10 rounded-r-md">{children}</blockquote>;
           },
           hr() {
             return <hr className="my-4 border-neutral-800" />;
@@ -1251,17 +1314,17 @@ function ToolInvocation({ part }: { part: any }) {
   }
 
   return (
-    <div className="rounded-xl border border-neutral-800/80 bg-[#121214]/60 overflow-hidden backdrop-blur-sm shadow-sm max-w-xl">
+    <div className="rounded-xl border border-neutral-800/80 bg-[#121214]/60 overflow-hidden backdrop-blur-sm shadow-sm w-full min-w-0 max-w-full sm:max-w-xl">
       <div
         onClick={() => setCollapsed(!collapsed)}
-        className="flex items-center justify-between px-3.5 py-2.5 cursor-pointer hover:bg-neutral-800/30 transition-colors"
+        className="flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-11 cursor-pointer hover:bg-neutral-800/30 transition-colors"
       >
-        <div className="flex items-center gap-2.5">
-          {icon}
-          <span className="text-xs font-mono font-medium text-neutral-300">{title}</span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex-shrink-0 flex items-center">{icon}</span>
+          <span className="text-xs font-mono font-medium text-neutral-300 truncate">{title}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${statusColor} select-none`}>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className={`hidden min-[420px]:inline-flex text-[10px] font-mono px-2 py-0.5 rounded-full border ${statusColor} select-none`}>
             {state}
           </span>
           <svg

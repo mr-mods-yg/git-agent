@@ -143,6 +143,7 @@ html {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    -webkit-tap-highlight-color: transparent;
   }
   html {
     font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -150,5 +151,31 @@ html {
   body {
     @apply bg-background text-foreground;
     font-family: inherit;
+    /* Prevent any stray wide content (long model names, code, tables) from
+       causing horizontal page scroll / pinch-zoom drift on small screens. */
+    overflow-x: clip;
+    /* Remove the 300ms tap delay and double-tap zoom on touch devices. */
+    touch-action: manipulation;
+  }
+  /* Long URLs / unbroken tokens in AI responses should wrap instead of
+     forcing the message column wider than the viewport. */
+  .markdown-body a,
+  .markdown-body code {
+    overflow-wrap: anywhere;
+  }
+  .markdown-body img {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
